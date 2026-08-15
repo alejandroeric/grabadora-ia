@@ -919,12 +919,28 @@
     const list = $("fc-list");
     list.innerHTML = "";
     generatedCards.forEach((c, i) => {
-      const el = document.createElement("div");
-      el.className = "glass rounded-xl p-3";
-      el.innerHTML =
-        '<p class="text-sm font-medium">' + (i + 1) + ". " + escapeHtml(c.question) + "</p>" +
-        '<p class="text-sm text-slate-400 mt-1">' + escapeHtml(c.answer) + "</p>";
-      list.appendChild(el);
+      const card = document.createElement("div");
+      card.className = "flip";
+      card.innerHTML =
+        '<div class="flip-inner">' +
+        '<div class="flip-face glass">' +
+        '<p class="text-[11px] uppercase tracking-wide text-slate-500 mb-1">Pregunta ' +
+        (i + 1) +
+        "</p>" +
+        '<p class="text-sm">' +
+        escapeHtml(c.question) +
+        "</p>" +
+        '<p class="text-[11px] text-purple-300 mt-2">Tocá para ver la respuesta</p>' +
+        "</div>" +
+        '<div class="flip-face flip-back glass">' +
+        '<p class="text-[11px] uppercase tracking-wide text-slate-500 mb-1">Respuesta</p>' +
+        '<p class="text-sm text-slate-200">' +
+        escapeHtml(c.answer) +
+        "</p>" +
+        "</div>" +
+        "</div>";
+      card.addEventListener("click", () => card.classList.toggle("flipped"));
+      list.appendChild(card);
     });
   }
 
