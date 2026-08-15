@@ -117,7 +117,7 @@ def create_app(overrides=None):
                 question=data["question"],
                 history=data["messages"],
                 glossary=data["glossary"],
-                extended=data["extended"],
+                extended=True,  # el chat responde las preguntas del alumno con su conocimiento
             )
         except Exception:
             return jsonify(
@@ -163,7 +163,7 @@ def create_app(overrides=None):
                     question=data["question"],
                     history=data["messages"],
                     glossary=data["glossary"],
-                    extended=data["extended"],
+                    extended=True,  # el chat responde las preguntas del alumno con su conocimiento
                 ):
                     yield "data: " + json.dumps({"text": chunk}) + "\n\n"
                 yield "event: done\ndata: {}\n\n"

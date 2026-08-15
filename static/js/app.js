@@ -371,7 +371,6 @@
           question,
           messages: chatHistory.slice(0, -1),
           glossary: getGlossary(),
-          extended: $("chat-extended").checked,
         }),
       });
       if (res.status === 401) {
