@@ -85,6 +85,7 @@ def validate_chat_input(data):
         "question": question,
         "messages": _validate_messages(data.get("messages")),
         "glossary": _clean_glossary(data),
+        "extended": bool(data.get("extended")),
     }
 
 

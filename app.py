@@ -117,6 +117,7 @@ def create_app(overrides=None):
                 question=data["question"],
                 history=data["messages"],
                 glossary=data["glossary"],
+                extended=data["extended"],
             )
         except Exception:
             return jsonify(
@@ -162,6 +163,7 @@ def create_app(overrides=None):
                     question=data["question"],
                     history=data["messages"],
                     glossary=data["glossary"],
+                    extended=data["extended"],
                 ):
                     yield "data: " + json.dumps({"text": chunk}) + "\n\n"
                 yield "event: done\ndata: {}\n\n"

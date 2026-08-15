@@ -76,3 +76,17 @@ def test_chat_stream_route(client, monkeypatch):
 def test_chat_stream_validates_input(client):
     res = client.post("/api/chat/stream", json={"transcript": "", "question": ""})
     assert res.status_code == 400
+
+
+def test_extended_mode_changes_system_prompt():
+    fake = MagicMock()
+    fake.messages.create.return_value = _FakeResponse("ok")
+    anthropic_client.ask("transcript", "pregunta", extended=True, client=fake)
+    system = fake.messages.create.call_args.kwargs["system"]
+    assert "fuera de la clase" in system
+
+    fake2 = MagicMock()
+    fake2.messages.create.return_value = _FakeResponse("ok")
+    anthropic_client.ask("transcript", "pregunta", extended=False, client=fake2)
+    system2 = fake2.messages.create.call_args.kwargs["system"]
+    assert "únicamente" in system2

@@ -17,17 +17,27 @@ BASE_SYSTEM = (
     "decilo en vez de inventar."
 )
 
+BASE_SYSTEM_EXTENDED = (
+    "Sos un asistente que ayuda a estudiantes a entender la transcripción de una "
+    "clase grabada. Respondé siempre en español rioplatense, de forma clara y concisa. "
+    "Basate PRINCIPALMENTE en la transcripción. Si la clase no cubre algo que el "
+    "estudiante necesita, podés complementar con tu conocimiento general, pero aclarando "
+    "SIEMPRE qué parte viene de la clase y qué parte es información complementaria de "
+    "afuera (marcala con un aviso tipo '(fuera de la clase)')."
+)
 
-def _system(glossary=None):
-    """Arma el system prompt, sumando el glosario técnico si lo hay."""
+
+def _system(glossary=None, extended=False):
+    """Arma el system prompt (modo estricto o ampliado), con glosario si lo hay."""
+    base = BASE_SYSTEM_EXTENDED if extended else BASE_SYSTEM
     if glossary:
         return (
-            BASE_SYSTEM
+            base
             + "\n\nGlosario de términos técnicos a respetar (usá la grafía correcta y "
             "corregí los términos mal transcriptos según este glosario):\n"
             + glossary
         )
-    return BASE_SYSTEM
+    return base
 
 
 def _transcript_context(transcript):
@@ -73,18 +83,20 @@ def build_messages(transcript, history, question):
     return messages
 
 
-def ask(transcript, question, history=None, glossary=None, client=None):
+def ask(transcript, question, history=None, glossary=None, extended=False, client=None):
     """Chat: le pregunta a Claude sobre la transcripción."""
-    return _complete(build_messages(transcript, history, question), _system(glossary), client)
+    return _complete(
+        build_messages(transcript, history, question), _system(glossary, extended), client
+    )
 
 
-def stream_ask(transcript, question, history=None, glossary=None, client=None):
+def stream_ask(transcript, question, history=None, glossary=None, extended=False, client=None):
     """Igual que ask(), pero va devolviendo el texto en fragmentos (streaming)."""
     client = client or Anthropic(api_key=Config.ANTHROPIC_API_KEY)
     with client.messages.stream(
         model=Config.ANTHROPIC_MODEL,
         max_tokens=Config.MAX_TOKENS,
-        system=_system(glossary),
+        system=_system(glossary, extended),
         messages=build_messages(transcript, history, question),
     ) as stream:
         for text in stream.text_stream:
