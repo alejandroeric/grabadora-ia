@@ -2,7 +2,7 @@
  * Estrategia: network-first con fallback a caché para que ande offline.
  * La API (/api/) y los POST siempre van a la red.
  */
-const CACHE = "notaia-v1";
+const CACHE = "notaia-v2";
 const PRECACHE = [
   "/static/js/app.js",
   "/static/manifest.json",
