@@ -850,12 +850,17 @@
   async function doSummary() {
     if (!requireTranscript()) return;
     const type = $("summary-type").value;
+    const input = prompt("¿De cuántas palabras querés el resumen? (dejá vacío para automático)", "200");
+    if (input === null) return; // canceló
+    const n = parseInt(input, 10);
+    const words = Number.isFinite(n) && n > 0 ? n : null;
     showResult("Resumen", { loading: true });
     try {
       const d = await apiPost("/api/summary", {
         transcript: finalTranscript,
         type,
         glossary: getGlossary(),
+        words,
       });
       showResult("Resumen", { text: d.summary });
     } catch (e) {
@@ -905,7 +910,43 @@
   });
   $("btn-print").addEventListener("click", () => {
     if (!requireTranscript()) return;
-    window.print();
+    const text =
+      transcriptLang === "original"
+        ? finalTranscript
+        : translationCache[transcriptLang] || finalTranscript;
+    let chatHtml = "";
+    if (chatHistory.length) {
+      chatHtml =
+        "<h2>Chat con Claude</h2>" +
+        chatHistory
+          .map(
+            (m) =>
+              `<p><strong>${m.role === "user" ? "Vos" : "Claude"}:</strong> ${escapeHtml(m.content)}</p>`
+          )
+          .join("");
+    }
+    const html =
+      '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>NotaIA</title>' +
+      "<style>body{font-family:system-ui,Arial,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#111;line-height:1.6}" +
+      "h1{font-size:20px;margin-bottom:2px}h2{font-size:15px;margin-top:22px;border-top:1px solid #ccc;padding-top:12px}" +
+      ".meta{color:#666;font-size:12px;margin:0 0 8px}p{white-space:pre-wrap;margin:6px 0}</style></head><body>" +
+      "<h1>NotaIA — Nota de clase</h1>" +
+      '<p class="meta">' +
+      new Date().toLocaleString("es-AR") +
+      "</p><h2>Transcripción</h2><p>" +
+      escapeHtml(text.trim()) +
+      "</p>" +
+      chatHtml +
+      "</body></html>";
+    const w = window.open("", "_blank");
+    if (!w) {
+      toast("Permití las ventanas emergentes para imprimir", true);
+      return;
+    }
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
   });
 
   // ---------- Flashcards: generar y guardar ----------

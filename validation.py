@@ -96,7 +96,16 @@ def validate_summary_input(data):
     tipo = (data.get("type") or "clase").strip()
     if tipo not in SUMMARY_TYPES:
         raise ValidationError("Tipo de plantilla inválido.")
-    return {"transcript": transcript, "type": tipo, "glossary": _clean_glossary(data)}
+    words = data.get("words")
+    if words is not None and words != "":
+        try:
+            words = int(words)
+        except (TypeError, ValueError):
+            raise ValidationError("Cantidad de palabras inválida.")
+        words = max(20, min(1000, words))
+    else:
+        words = None
+    return {"transcript": transcript, "type": tipo, "glossary": _clean_glossary(data), "words": words}
 
 
 def validate_translate_input(data):

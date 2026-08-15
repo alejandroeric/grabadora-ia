@@ -105,10 +105,11 @@ def stream_ask(transcript, question, history=None, glossary=None, extended=False
             yield text
 
 
-def generate_summary(transcript, template_key, glossary=None, client=None):
+def generate_summary(transcript, template_key, glossary=None, words=None, client=None):
     """Resumen estructurado según la plantilla (clase / reunión / entrevista)."""
     instructions = SUMMARY_TEMPLATES[template_key]
-    prompt = f"{_transcript_context(transcript)}\n\n{instructions}"
+    length = f"\n\nApuntá a un resumen de aproximadamente {words} palabras." if words else ""
+    prompt = f"{_transcript_context(transcript)}\n\n{instructions}{length}"
     return _complete(
         [{"role": "user", "content": prompt}], _system(glossary), client, max_tokens=1500
     )

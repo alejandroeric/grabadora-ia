@@ -185,7 +185,7 @@ def create_app(overrides=None):
             return jsonify({"error": str(e)}), 400
         try:
             text = anthropic_client.generate_summary(
-                data["transcript"], data["type"], glossary=data["glossary"]
+                data["transcript"], data["type"], glossary=data["glossary"], words=data["words"]
             )
         except Exception:
             return jsonify({"error": "No se pudo generar el resumen. Revisá la API key."}), 502
