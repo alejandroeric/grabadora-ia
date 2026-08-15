@@ -888,25 +888,49 @@
   $("btn-mindmap").addEventListener("click", doMindmap);
 
   // ---------- Exportar ----------
-  function buildMarkdown() {
-    let md = "# Transcripción\n\n" + finalTranscript.trim() + "\n";
+  // Arma el HTML del documento (transcripción en el idioma elegido + chat).
+  function buildDocHtml() {
+    const text =
+      transcriptLang === "original"
+        ? finalTranscript
+        : translationCache[transcriptLang] || finalTranscript;
+    let chatHtml = "";
     if (chatHistory.length) {
-      md += "\n# Chat\n\n";
-      for (const m of chatHistory) {
-        md += (m.role === "user" ? "**Vos:** " : "**Claude:** ") + m.content + "\n\n";
-      }
+      chatHtml =
+        '<h2 style="font-size:13pt">Chat con Claude</h2>' +
+        chatHistory
+          .map(
+            (m) =>
+              `<p style="white-space:pre-wrap"><b>${m.role === "user" ? "Vos" : "Claude"}:</b> ${escapeHtml(m.content)}</p>`
+          )
+          .join("");
     }
-    return md;
+    return (
+      '<!doctype html><html xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+      'xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+      '<head><meta charset="utf-8"><title>NotaIA</title></head>' +
+      '<body style="font-family:Calibri,Arial,sans-serif;font-size:12pt;line-height:1.5;color:#111">' +
+      '<h1 style="font-size:16pt">NotaIA — Nota de clase</h1>' +
+      '<p style="color:#666;font-size:10pt">' +
+      new Date().toLocaleString("es-AR") +
+      '</p><h2 style="font-size:13pt">Transcripción</h2>' +
+      '<p style="white-space:pre-wrap">' +
+      escapeHtml(text.trim()) +
+      "</p>" +
+      chatHtml +
+      "</body></html>"
+    );
   }
+
   $("btn-export-md").addEventListener("click", () => {
     if (!requireTranscript()) return;
-    const blob = new Blob([buildMarkdown()], { type: "text/markdown;charset=utf-8" });
+    const blob = new Blob(["﻿", buildDocHtml()], { type: "application/msword" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "notaia.md";
+    a.download = "notaia.doc";
     a.click();
     URL.revokeObjectURL(a.href);
-    toast("Archivo .md descargado");
+    toast("Documento Word descargado");
   });
   $("btn-print").addEventListener("click", () => {
     if (!requireTranscript()) return;
