@@ -1200,7 +1200,7 @@
         const opts = q.options
           .map(
             (o, oi) =>
-              `<label class="quiz-opt flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer hover:bg-white/5" data-q="${qi}" data-o="${oi}"><input type="radio" name="q${qi}" value="${oi}" class="accent-purple-500"><span>${escapeHtml(o)}</span></label>`
+              `<label class="quiz-opt flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer" data-q="${qi}" data-o="${oi}"><input type="radio" name="q${qi}" value="${oi}" class="accent-purple-500"><span>${escapeHtml(o)}</span></label>`
           )
           .join("");
         return `<div class="quiz-q" data-q="${qi}"><p class="font-medium mb-2">${qi + 1}. ${escapeHtml(
