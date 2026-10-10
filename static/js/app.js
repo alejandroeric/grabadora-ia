@@ -665,6 +665,95 @@
     }
   }
 
+  // ---------- Compartir la app ----------
+  const shareUrl = window.location.origin;
+  const shareText = "Te comparto NotaIA, una app para grabar clases y estudiar con IA.";
+
+  function openShareModal() {
+    $("share-url").textContent = shareUrl;
+    $("share-qr-box").classList.add("hidden");
+    // "Compartir…" (menú nativo) solo tiene sentido si el navegador lo soporta.
+    $("share-native").classList.toggle("hidden", !navigator.share);
+    $("share-modal").classList.remove("hidden");
+  }
+  function closeShareModal() {
+    $("share-modal").classList.add("hidden");
+  }
+
+  function openExternal(url) {
+    window.open(url, "_blank", "noopener");
+  }
+
+  // Carga la librería de QR (cdnjs) solo la primera vez que se pide.
+  function ensureQrLib() {
+    if (window.QRCode) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("qr"));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function toggleQr() {
+    const box = $("share-qr-box");
+    if (!box.classList.contains("hidden")) {
+      box.classList.add("hidden");
+      return;
+    }
+    try {
+      await ensureQrLib();
+      const target = $("share-qr-img");
+      target.innerHTML = "";
+      new window.QRCode(target, {
+        text: shareUrl,
+        width: 180,
+        height: 180,
+        colorDark: "#0b1020",
+        colorLight: "#ffffff",
+      });
+      box.classList.remove("hidden");
+    } catch {
+      toast("No se pudo cargar el generador de QR", true);
+    }
+  }
+
+  $("open-share").addEventListener("click", openShareModal);
+  $("share-close").addEventListener("click", closeShareModal);
+  $("share-backdrop").addEventListener("click", closeShareModal);
+  $("share-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast("Link copiado ✓");
+    } catch {
+      toast("No se pudo copiar", true);
+    }
+  });
+  $("share-native").addEventListener("click", async () => {
+    if (!navigator.share) {
+      toast("Tu navegador no tiene el menú de compartir", true);
+      return;
+    }
+    try {
+      await navigator.share({ title: "NotaIA", text: shareText, url: shareUrl });
+    } catch {
+      /* el usuario puede cancelar; no es error */
+    }
+  });
+  $("share-whatsapp").addEventListener("click", () => {
+    openExternal("https://wa.me/?text=" + encodeURIComponent(shareText + " " + shareUrl));
+  });
+  $("share-telegram").addEventListener("click", () => {
+    openExternal(
+      "https://t.me/share/url?url=" +
+        encodeURIComponent(shareUrl) +
+        "&text=" +
+        encodeURIComponent(shareText)
+    );
+  });
+  $("share-qr").addEventListener("click", toggleQr);
+
   // ---------- Glosario ----------
   const glossaryText = $("glossary-text");
 
