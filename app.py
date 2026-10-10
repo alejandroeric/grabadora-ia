@@ -24,6 +24,7 @@ from db import (
     delete_session,
     flashcard_stats,
     get_flashcard,
+    get_informe,
     get_session,
     init_db,
     list_due_flashcards,
@@ -31,6 +32,7 @@ from db import (
     save_flashcards,
     save_session,
     update_flashcard_srs,
+    update_informe_marcas,
 )
 from services import anthropic_client, groq_client
 from srs import sm2
@@ -40,6 +42,7 @@ from validation import (
     validate_flashcards_gen_input,
     validate_flashcards_save_input,
     validate_grade_input,
+    validate_marcas_input,
     validate_mindmap_input,
     validate_quiz_input,
     validate_session_input,
@@ -360,8 +363,15 @@ def create_app(overrides=None):
             data = validate_session_input(request.get_json(silent=True))
         except ValidationError as e:
             return jsonify({"error": str(e)}), 400
+        informe = data["informe"]
+        if informe is not None:
+            informe = {
+                "tipo": informe["tipo"],
+                "contenido": informe["contenido"],
+                "marcas": json.dumps(informe["marcas"], ensure_ascii=False),
+            }
         session_id = save_session(
-            db_path(), data["title"], data["transcript"], data["messages"]
+            db_path(), data["title"], data["transcript"], data["messages"], informe=informe
         )
         return jsonify({"id": session_id}), 201
 
@@ -378,7 +388,29 @@ def create_app(overrides=None):
         session = get_session(db_path(), session_id)
         if session is None:
             return jsonify({"error": "Sesión no encontrada."}), 404
+        # Las marcas se guardan como JSON string; se devuelven ya parseadas.
+        for inf in session.get("informes", []):
+            try:
+                inf["marcas"] = json.loads(inf["marcas"])
+            except (TypeError, ValueError):
+                inf["marcas"] = []
         return jsonify(session)
+
+    # --- Actualizar las marcas de un informe guardado (seguir resaltando) ---
+    @app.put("/api/informes/<int:informe_id>/marcas")
+    @require_auth
+    def update_marcas(informe_id):
+        informe = get_informe(db_path(), informe_id)
+        if informe is None:
+            return jsonify({"error": "Informe no encontrado."}), 404
+        try:
+            marcas = validate_marcas_input(
+                request.get_json(silent=True), len(informe["contenido"])
+            )
+        except ValidationError as e:
+            return jsonify({"error": str(e)}), 400
+        update_informe_marcas(db_path(), informe_id, json.dumps(marcas, ensure_ascii=False))
+        return jsonify({"ok": True})
 
     # --- Borrar una sesión ---
     @app.delete("/api/sessions/<int:session_id>")

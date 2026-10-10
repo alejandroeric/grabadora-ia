@@ -32,3 +32,16 @@ CREATE TABLE IF NOT EXISTS flashcards (
 );
 
 CREATE INDEX IF NOT EXISTS idx_flashcards_due ON flashcards(due_date);
+
+-- Informe guardado (texto fijo del resumen) con sus marcas de resaltado.
+-- 'marcas' es un JSON con la lista de tramos resaltados por el usuario.
+CREATE TABLE IF NOT EXISTS informes (
+    id          SERIAL PRIMARY KEY,
+    session_id  INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    tipo        TEXT NOT NULL DEFAULT 'clase',
+    contenido   TEXT NOT NULL,
+    marcas      TEXT NOT NULL DEFAULT '[]',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_informes_session ON informes(session_id);

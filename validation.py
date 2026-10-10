@@ -5,6 +5,19 @@ Se separa de las rutas para poder testearla de forma aislada.
 from config import Config
 from templates_ia import SUMMARY_TYPES
 
+# Tipos de marca permitidos en el informe: 3 colores + sus versiones flúor,
+# más negrita. El frontend usa exactamente estos mismos nombres.
+MARCA_TIPOS = (
+    "amarillo",
+    "verde",
+    "rosa",
+    "amarillo_fluor",
+    "verde_fluor",
+    "rosa_fluor",
+    "negrita",
+)
+MAX_MARCAS = 500
+
 
 class ValidationError(ValueError):
     """Error de validación de datos de entrada (se traduce a HTTP 400)."""
@@ -51,6 +64,66 @@ def _validate_messages(messages):
     return clean
 
 
+def _validate_marcas(marcas, contenido_len=None):
+    """Valida una lista de marcas de resaltado. Devuelve la lista limpia.
+
+    Cada marca es {start, end, tipo}: posiciones de carácter en el informe y
+    un tipo permitido. Si se pasa contenido_len, verifica que no se pase del
+    largo del texto.
+    """
+    if marcas is None:
+        return []
+    if not isinstance(marcas, list):
+        raise ValidationError("Las marcas deben ser una lista.")
+    if len(marcas) > MAX_MARCAS:
+        raise ValidationError("Demasiadas marcas.")
+    clean = []
+    for m in marcas:
+        if not isinstance(m, dict):
+            raise ValidationError("Cada marca debe ser un objeto.")
+        try:
+            start = int(m["start"])
+            end = int(m["end"])
+        except (KeyError, TypeError, ValueError):
+            raise ValidationError("Marca con posiciones inválidas.")
+        tipo = (m.get("tipo") or "").strip()
+        if tipo not in MARCA_TIPOS:
+            raise ValidationError("Tipo de marca inválido.")
+        if start < 0 or end <= start:
+            raise ValidationError("Rango de marca inválido.")
+        if contenido_len is not None and end > contenido_len:
+            raise ValidationError("La marca excede el largo del informe.")
+        clean.append({"start": start, "end": end, "tipo": tipo})
+    return clean
+
+
+def validate_informe(data):
+    """Valida el bloque 'informe' opcional al guardar una sesión, o None."""
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        raise ValidationError("El informe debe ser un objeto.")
+    contenido = (data.get("contenido") or "").strip()
+    if not contenido:
+        raise ValidationError("El informe no tiene contenido.")
+    if len(contenido) > Config.MAX_TRANSCRIPT_LEN:
+        raise ValidationError("El informe es demasiado largo.")
+    tipo = (data.get("tipo") or "clase").strip()
+    if tipo not in SUMMARY_TYPES:
+        raise ValidationError("Tipo de informe inválido.")
+    return {
+        "tipo": tipo,
+        "contenido": contenido,
+        "marcas": _validate_marcas(data.get("marcas"), len(contenido)),
+    }
+
+
+def validate_marcas_input(data, contenido_len=None):
+    """Valida el body para actualizar las marcas de un informe guardado."""
+    _require_dict(data)
+    return _validate_marcas(data.get("marcas"), contenido_len)
+
+
 def validate_session_input(data):
     """Valida el body para guardar una sesión. Devuelve datos limpios."""
     _require_dict(data)
@@ -68,6 +141,7 @@ def validate_session_input(data):
         "title": title,
         "transcript": transcript,
         "messages": _validate_messages(data.get("messages")),
+        "informe": validate_informe(data.get("informe")),
     }
 
 

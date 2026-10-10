@@ -70,8 +70,12 @@ def init_db(db_path, schema_path=None):
         conn.close()
 
 
-def save_session(db_path, title, transcript, messages=None):
-    """Guarda una sesión y su historial de chat. Devuelve el id."""
+def save_session(db_path, title, transcript, messages=None, informe=None):
+    """Guarda una sesión y su historial de chat. Devuelve el id.
+
+    Si se pasa 'informe' (dict con tipo, contenido y marcas), lo guarda en la
+    tabla informes ligado a esta sesión, dentro de la misma transacción.
+    """
     messages = messages or []
     conn = get_connection(db_path)
     try:
@@ -85,6 +89,19 @@ def save_session(db_path, title, transcript, messages=None):
                 conn.execute(
                     _q("INSERT INTO messages (session_id, role, content) VALUES (?, ?, ?)"),
                     (session_id, m["role"], m["content"]),
+                )
+            if informe:
+                conn.execute(
+                    _q(
+                        "INSERT INTO informes (session_id, tipo, contenido, marcas) "
+                        "VALUES (?, ?, ?, ?)"
+                    ),
+                    (
+                        session_id,
+                        informe.get("tipo", "clase"),
+                        informe["contenido"],
+                        informe.get("marcas", "[]"),
+                    ),
                 )
         return session_id
     finally:
@@ -119,6 +136,14 @@ def get_session(db_path, session_id):
             (session_id,),
         ).fetchall()
         session["messages"] = [_to_dict(m) for m in msgs]
+        inf = conn.execute(
+            _q(
+                "SELECT id, tipo, contenido, marcas, created_at FROM informes "
+                "WHERE session_id = ? ORDER BY id"
+            ),
+            (session_id,),
+        ).fetchall()
+        session["informes"] = [_to_dict(i) for i in inf]
         return session
     finally:
         conn.close()
@@ -130,6 +155,37 @@ def delete_session(db_path, session_id):
     try:
         with conn:
             cur = conn.execute(_q("DELETE FROM sessions WHERE id = ?"), (session_id,))
+            return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+# ---------- Informes guardados (con marcas de resaltado) ----------
+def get_informe(db_path, informe_id):
+    """Devuelve un informe con su contenido y marcas, o None."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            _q(
+                "SELECT id, session_id, tipo, contenido, marcas, created_at "
+                "FROM informes WHERE id = ?"
+            ),
+            (informe_id,),
+        ).fetchone()
+        return _to_dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def update_informe_marcas(db_path, informe_id, marcas):
+    """Actualiza las marcas (JSON) de un informe. True si existía."""
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            cur = conn.execute(
+                _q("UPDATE informes SET marcas = ? WHERE id = ?"),
+                (marcas, informe_id),
+            )
             return cur.rowcount > 0
     finally:
         conn.close()

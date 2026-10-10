@@ -240,6 +240,8 @@
     }
     finalTranscript = "";
     chatHistory = [];
+    informe = null;
+    updateInformeButton();
     resetTranscriptLang();
     renderChat();
     renderTranscript();
@@ -495,6 +497,9 @@
   function resetAll() {
     finalTranscript = "";
     chatHistory = [];
+    informe = null;
+    updateInformeButton();
+    closeInformeModal();
     resetTranscriptLang();
     renderTranscript();
     transcriptEmpty.classList.remove("hidden");
@@ -532,11 +537,15 @@
       toast("Ponele un título", true);
       return;
     }
+    const body = { title, transcript: finalTranscript, messages: chatHistory };
+    if (informe) {
+      body.informe = { tipo: informe.tipo, contenido: informe.text, marcas: serializeMarcas() };
+    }
     try {
       const res = await fetch("/api/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, transcript: finalTranscript, messages: chatHistory }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -618,6 +627,12 @@
       }
       finalTranscript = s.transcript + " ";
       chatHistory = (s.messages || []).map((m) => ({ role: m.role, content: m.content }));
+      const inf = (s.informes || [])[0];
+      if (inf) setInforme(inf.tipo, inf.contenido, inf.marcas, inf.id);
+      else {
+        informe = null;
+        updateInformeButton();
+      }
       resetTranscriptLang();
       renderTranscript();
       transcriptEmpty.classList.add("hidden");
@@ -825,8 +840,14 @@
 
   // ---------- Herramientas IA ----------
   async function apiPost(url, payload) {
+    return apiSend("POST", url, payload);
+  }
+  async function apiPut(url, payload) {
+    return apiSend("PUT", url, payload);
+  }
+  async function apiSend(method, url, payload) {
     const res = await fetch(url, {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
@@ -847,6 +868,182 @@
     return true;
   }
 
+  // ---------- Informe / resumen con resaltado ----------
+  // Estado del informe actual. color[] y bold[] tienen un valor por carácter;
+  // las marcas que guarda el backend se derivan de esos arrays al guardar.
+  let informe = null; // { id, tipo, text, color: string[], bold: boolean[] }
+  let hlRange = null; // { start, end } de la selección actual
+  let marksSaveTimer = null;
+
+  function setInforme(tipo, text, marcas, id = null) {
+    const n = text.length;
+    const color = new Array(n).fill(null);
+    const bold = new Array(n).fill(false);
+    (marcas || []).forEach((m) => {
+      const s = Math.max(0, m.start | 0);
+      const e = Math.min(n, m.end | 0);
+      for (let i = s; i < e; i++) {
+        if (m.tipo === "negrita") bold[i] = true;
+        else color[i] = m.tipo;
+      }
+    });
+    informe = { id, tipo, text, color, bold };
+    updateInformeButton();
+  }
+
+  function serializeMarcas() {
+    if (!informe) return [];
+    const { text, color, bold } = informe;
+    const out = [];
+    let i = 0;
+    while (i < text.length) {
+      if (color[i]) {
+        let j = i + 1;
+        while (j < text.length && color[j] === color[i]) j++;
+        out.push({ start: i, end: j, tipo: color[i] });
+        i = j;
+      } else i++;
+    }
+    i = 0;
+    while (i < text.length) {
+      if (bold[i]) {
+        let j = i + 1;
+        while (j < text.length && bold[j]) j++;
+        out.push({ start: i, end: j, tipo: "negrita" });
+        i = j;
+      } else i++;
+    }
+    return out;
+  }
+
+  function renderInformeText() {
+    const box = $("informe-text");
+    if (!informe) {
+      box.textContent = "";
+      return;
+    }
+    const { text, color, bold } = informe;
+    let html = "";
+    let i = 0;
+    while (i < text.length) {
+      const c = color[i];
+      const b = bold[i];
+      let j = i + 1;
+      while (j < text.length && color[j] === c && bold[j] === b) j++;
+      const chunk = escapeHtml(text.slice(i, j));
+      if (!c && !b) {
+        html += chunk;
+      } else {
+        const cls = [];
+        if (c) cls.push("hl-" + c);
+        if (b) cls.push("hl-bold");
+        html += '<span class="' + cls.join(" ") + '">' + chunk + "</span>";
+      }
+      i = j;
+    }
+    box.innerHTML = html;
+  }
+
+  function updateInformeButton() {
+    const b = $("btn-ver-informe");
+    if (b) b.classList.toggle("hidden", !informe);
+  }
+
+  // Offsets de la selección (en caracteres) relativos al texto plano del informe.
+  function getSelOffsets() {
+    const box = $("informe-text");
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+    const range = sel.getRangeAt(0);
+    if (!box.contains(range.startContainer) || !box.contains(range.endContainer)) return null;
+    const pre = document.createRange();
+    pre.selectNodeContents(box);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const start = pre.toString().length;
+    pre.setEnd(range.endContainer, range.endOffset);
+    const end = pre.toString().length;
+    if (end <= start) return null;
+    return { start, end, rect: range.getBoundingClientRect() };
+  }
+
+  function showFloat(rect) {
+    const f = $("hl-float");
+    f.classList.remove("hidden");
+    const fw = f.offsetWidth;
+    const fh = f.offsetHeight;
+    let left = rect.left + rect.width / 2 - fw / 2;
+    let top = rect.top - fh - 8;
+    left = Math.max(8, Math.min(left, window.innerWidth - fw - 8));
+    if (top < 8) top = rect.bottom + 8;
+    f.style.left = left + "px";
+    f.style.top = top + "px";
+  }
+  function hideFloat() {
+    $("hl-float").classList.add("hidden");
+  }
+
+  function onInformeSelect() {
+    const off = getSelOffsets();
+    if (!off) {
+      hideFloat();
+      return;
+    }
+    hlRange = { start: off.start, end: off.end };
+    showFloat(off.rect);
+  }
+
+  function applyMark(tipo) {
+    if (!informe || !hlRange) return;
+    const { start, end } = hlRange;
+    for (let i = start; i < end; i++) {
+      if (tipo === "__erase") {
+        informe.color[i] = null;
+        informe.bold[i] = false;
+      } else if (tipo === "negrita") {
+        informe.bold[i] = true;
+      } else {
+        informe.color[i] = tipo;
+      }
+    }
+    renderInformeText();
+    hideFloat();
+    const sel = window.getSelection();
+    if (sel) sel.removeAllRanges();
+    hlRange = null;
+    persistMarksIfSaved();
+  }
+
+  // Si el informe ya está guardado (tiene id), persistimos las marcas en el backend.
+  function persistMarksIfSaved() {
+    if (!informe || !informe.id) return;
+    clearTimeout(marksSaveTimer);
+    marksSaveTimer = setTimeout(async () => {
+      try {
+        await apiPut("/api/informes/" + informe.id + "/marcas", { marcas: serializeMarcas() });
+        toast("Marcas guardadas ✓");
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }, 600);
+  }
+
+  function openInformeModal(loading) {
+    $("informe-modal").classList.remove("hidden");
+    $("informe-loading").classList.toggle("hidden", !loading);
+    $("informe-content").classList.toggle("hidden", !!loading);
+    hideFloat();
+    if (!loading && informe) {
+      renderInformeText();
+      $("informe-hint").textContent = informe.id
+        ? "Las marcas se guardan solas."
+        : "Guardá la sesión para conservar las marcas.";
+    }
+  }
+  function closeInformeModal() {
+    $("informe-modal").classList.add("hidden");
+    hideFloat();
+  }
+
   async function doSummary() {
     if (!requireTranscript()) return;
     const type = $("summary-type").value;
@@ -854,7 +1051,7 @@
     if (input === null) return; // canceló
     const n = parseInt(input, 10);
     const words = Number.isFinite(n) && n > 0 ? n : null;
-    showResult("Resumen", { loading: true });
+    openInformeModal(true);
     try {
       const d = await apiPost("/api/summary", {
         transcript: finalTranscript,
@@ -862,12 +1059,36 @@
         glossary: getGlossary(),
         words,
       });
-      showResult("Resumen", { text: d.summary });
+      setInforme(type, d.summary, [], null); // informe nuevo, sin marcas ni id todavía
+      openInformeModal(false);
     } catch (e) {
-      closeResult();
+      closeInformeModal();
       toast(e.message, true);
     }
   }
+
+  // Eventos del modal de informe y de la barrita flotante.
+  $("informe-close").addEventListener("click", closeInformeModal);
+  $("informe-backdrop").addEventListener("click", closeInformeModal);
+  $("informe-text").addEventListener("mouseup", onInformeSelect);
+  $("informe-text").addEventListener("touchend", () => setTimeout(onInformeSelect, 0));
+  $("btn-ver-informe").addEventListener("click", () => {
+    if (informe) openInformeModal(false);
+  });
+  $("informe-copy").addEventListener("click", async () => {
+    if (!informe) return;
+    try {
+      await navigator.clipboard.writeText(informe.text);
+      toast("Copiado");
+    } catch {
+      toast("No se pudo copiar", true);
+    }
+  });
+  document.querySelectorAll("#hl-float .hl-pick").forEach((b) => {
+    // mousedown: evitamos que se pierda la selección antes del click.
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.addEventListener("click", () => applyMark(b.dataset.tipo));
+  });
 
   async function doMindmap() {
     if (!requireTranscript()) return;
